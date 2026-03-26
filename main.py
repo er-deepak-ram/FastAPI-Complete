@@ -16,7 +16,7 @@ class Patient(BaseModel):
     weight: Annotated[float, Field(..., gt=0, description="Weight of the patient in Kgs")]
 
     @computed_field
-    @property
+    @property           # Due to @property Python will treat below thing as a field not as a method. And name of the field will be bmi
     def bmi(self) -> float:
         bmi = round(self.weight / (self.height**2), 2)
         return bmi
@@ -33,6 +33,8 @@ class Patient(BaseModel):
         else:
             return 'Obese'
         
+# Below model will be used for put method
+# All fields are optional because there shouldn't be any restriction while updating a patient
 class PatientUpdate(BaseModel):
     name: Annotated[Optional[str], Field(default=None)]
     city: Annotated[Optional[str], Field(default=None)]
@@ -43,12 +45,12 @@ class PatientUpdate(BaseModel):
 
 def get_all_patients():
     with open('patients.json', 'r') as f:
-        data = json.load(f)
+        data = json.load(f) # json.load(f) reads JSON from file and returns as Python Dict
     return data     # Returning JSON data as a dictionary
 
 def save_data(data):
     with open('patients.json', 'w') as f:
-        json.dump(data, f)
+        json.dump(data, f)  # Converts a python object/dict to JSON format and writes it to file
 
 
 @app.get("/")                    # With the help of decorator, Defining a path
@@ -69,7 +71,7 @@ def view_patient(patient_id: str = Path(..., description="ID of the patient in t
     # load all patients
     data = get_all_patients()
 
-    if patient_id in data:
+    if patient_id in data:          # here 'in' operator will return List/collection of keys of the dict 
         return data[patient_id]
     raise HTTPException(status_code=404, detail="Patient not found")
 
@@ -87,7 +89,11 @@ def sort_patients(sort_by: str = Query(..., description='Sort on the basis of he
 
     sort_order = True if order == 'desc' else False
 
+    # sorted(iterable, key=None, reverse=False) 
     sorted_data = sorted(data.values(), key=lambda x: x.get(sort_by, 0), reverse=sort_order)
+    # lambda x - anonymous function that takes each patient dictionary
+    # x.get(sort_by, 0) - extracts the value (eg. height, weight, or bmi)
+    # If the key doesn't exist, returns 0 as fallback
 
     return sorted_data
 
@@ -102,6 +108,7 @@ def create_patient(patient: Patient):
         raise HTTPException(status_code=400, detail='Patient already exists')
 
     # Add new patient to the database
+    # model_dump() is a Pydantic method that converts a pydantic model to Python dict
     data[patient.id] = patient.model_dump(exclude=['id'])
 
     # save into json file
@@ -118,16 +125,16 @@ def update_patient(patient_id: str, patient_update: PatientUpdate):
     
     existing_patient_info = data[patient_id]
 
-    updated_patient_info = patient_update.model_dump(exclude_unset=True)
+    toBeUpdated_patient_info = patient_update.model_dump(exclude_unset=True)
 
-    for key, value in updated_patient_info.items():
+    for key, value in toBeUpdated_patient_info.items():
         existing_patient_info[key] = value
 
     # existing_patient_info -> pydantic object -> updated bmi + verdict 
-    existing_patient_info['id'] = patient_id
+    existing_patient_info['id'] = patient_id    # patient_id was missing in existing_patient_info, so adding it before converting it
     patient_pydantic_object = Patient(**existing_patient_info)
 
-    # pydantic obj -> dict
+    # pydantic obj -> dict before saving it
     existing_patient_info = patient_pydantic_object.model_dump(exclude='id')
 
     # add this dict to data
